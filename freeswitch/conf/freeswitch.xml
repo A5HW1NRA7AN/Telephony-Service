@@ -1,14 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <document type="freeswitch/xml">
-  <!-- Global Variables -->
+  <!--
+    FreeSWITCH configuration for the telephony lead-generation stack.
+
+    This file is baked into the image (see ../Dockerfile). Everything that
+    varies by environment is read from the container environment via
+    X-PRE-PROCESS env-set, so the same image runs unchanged under Docker
+    Compose on EC2 and under Helm on Kubernetes.
+
+    Required environment variables:
+      EXTERNAL_IP             Public address advertised in SDP (proxy Elastic IP)
+      FREESWITCH_ESL_PASSWORD Event Socket password
+      EVENT_PUBLISHER_TARGET  host:port of the event-publisher ESL listener,
+                              e.g. 127.0.0.1:8084 (compose) or
+                              event-publisher-service.<ns>.svc.cluster.local:8084 (k8s)
+
+    The call flow itself lives in dialplan/ and is what distinguishes this
+    branch (freeswitch) from `freeswitch-ivr`.
+  -->
   <X-PRE-PROCESS cmd="env-set" data="EXTERNAL_IP=$EXTERNAL_IP"/>
   <X-PRE-PROCESS cmd="env-set" data="FREESWITCH_ESL_PASSWORD=$FREESWITCH_ESL_PASSWORD"/>
+  <X-PRE-PROCESS cmd="env-set" data="EVENT_PUBLISHER_TARGET=$EVENT_PUBLISHER_TARGET"/>
   <X-PRE-PROCESS cmd="set" data="domain=localhost"/>
   <X-PRE-PROCESS cmd="set" data="console_loglevel=info"/>
 
   <!-- CONFIGURATIONS SECTION -->
   <section name="configuration" description="Various Configuration">
-    
+
     <!-- Console Logging -->
     <configuration name="console.conf" description="Console Logger">
       <mappings>
@@ -35,9 +53,9 @@
         <load module="mod_dialplan_xml"/>
         <load module="mod_sofia"/>
         <load module="mod_sndfile"/>
-        <!-- <load module="mod_shout"/> -->
-        <load module="mod_event_socket"/>
+        <load module="mod_shout"/>
         <load module="mod_loopback"/>
+        <load module="mod_event_socket"/>
       </modules>
     </configuration>
 
@@ -69,6 +87,7 @@
         <!-- External Profile for Twilio Trunk Ingress -->
         <profile name="external">
           <settings>
+            <param name="NDLB-force-rport" value="true"/>
             <param name="debug" value="0"/>
             <param name="sip-trace" value="no"/>
             <param name="context" value="public"/>
@@ -79,15 +98,19 @@
             <param name="codec-prefs" value="PCMU,PCMA"/>
             <param name="use-rtp-timer" value="true"/>
             <param name="rtp-timer-name" value="soft"/>
-            
-            <!-- Bind to local private IP of the host -->
+
+            <!-- Bind to the private IP of the host -->
             <param name="rtp-ip" value="$${local_ip_v4}"/>
             <param name="sip-ip" value="$${local_ip_v4}"/>
-            
-            <!-- Advertise the public EIP of the Proxy gateway -->
+
+            <!-- Advertise the public EIP of the proxy gateway -->
             <param name="ext-rtp-ip" value="$${EXTERNAL_IP}"/>
             <param name="ext-sip-ip" value="$${EXTERNAL_IP}"/>
-            
+
+            <!-- Matches the RTP range the proxy host DNATs and the security
+                 groups permit (16384-32768). -->
+            <param name="rtp-start-port" value="16384"/>
+            <param name="rtp-end-port" value="32768"/>
             <param name="rtp-timeout-sec" value="300"/>
             <param name="rtp-hold-timeout-sec" value="1800"/>
             <param name="challenge-realm" value="auto_to_local"/>
@@ -99,23 +122,7 @@
 
   <!-- DIALPLAN SECTION -->
   <section name="dialplan" description="Regex Routing Table">
-    <context name="public">
-      <extension name="inbound_sip">
-        <!-- Match all incoming calls -->
-        <condition field="destination_number" expression="^.*$">
-          <!-- Answer the call -->
-          <action application="answer"/>
-          <!-- Log call arrival -->
-          <action application="log" data="INFO Incoming call from ${caller_id_number} to ${destination_number}"/>
-          <!-- Play greeting baked in Docker image -->
-          <action application="playback" data="/usr/share/freeswitch/sounds/custom/greeting.wav"/>
-          <!-- Connect to Event Publisher via Outbound ESL socket on local host network -->
-          <action application="socket" data="127.0.0.1:8084 async full"/>
-          <!-- Hangup the call if not already hung up by publisher -->
-          <action application="hangup"/>
-        </condition>
-      </extension>
-    </context>
+    <X-PRE-PROCESS cmd="include" data="dialplan/*.xml"/>
   </section>
 
   <!-- DIRECTORY SECTION -->

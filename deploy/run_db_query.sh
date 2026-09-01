@@ -1,2 +1,0 @@
-#!/bin/bash
-ssh -i /home/rajan/Projects/Telephony-Infrastructure/freeswitch-ec2/terraform/freeswitch-key.pem -o StrictHostKeyChecking=no -o ProxyCommand="ssh -i /home/rajan/Projects/Telephony-Infrastructure/freeswitch-ec2/terraform/freeswitch-key.pem -o StrictHostKeyChecking=no -W %h:%p ubuntu@13.112.221.231" ubuntu@10.0.1.143 'docker exec telephony-postgres psql -P pager=off -U lead_user -d lead_db -c "SELECT id, processing_status, idempotency_key, sent_at FROM telephony_call_lead_ingest_log ORDER BY updated_at DESC LIMIT 3;"'

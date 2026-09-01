@@ -20,30 +20,16 @@ buildNumber.properties
 *.swp
 *.swo
 
-# --- Terraform ---
-.terraform/
-*.tfstate
-*.tfstate.*
-*.tfvars
-!terraform.tfvars.example
-crash.log
-override.tf
-override.tf.json
-*_override.tf
-*_override.tf.json
-
 # --- Secrets ---
 *.pem
 *.key
 .env
 !.env.example
-.state_backups/
 
 # --- OS ---
 .DS_Store
 Thumbs.db
 *Zone.Identifier
-*.tar
 
 # --- Java ---
 *.class
@@ -51,3 +37,6 @@ Thumbs.db
 *.war
 *.log
 hs_err_pid*
+
+# --- Docker image exports ---
+*.tar
