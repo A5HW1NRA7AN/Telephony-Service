@@ -1,66 +1,75 @@
-# FreeSWITCH Telephony Service
+# Telephony Service
 
-This repository contains the deployment blueprints, configurations, and application source code for the FreeSWITCH-based lead ingestion platform. The codebase supports standalone virtual machine orchestrations as well as cloud-native Kubernetes deployments.
+FreeSWITCH-based telephony platform that turns inbound calls into qualified
+leads. Twilio delivers SIP traffic to FreeSWITCH; a Spring Boot event publisher
+receives call events over the FreeSWITCH Event Socket and forwards them to a
+lead service, which records every event and posts normalized leads to an
+external registry.
 
-To maintain modularity and isolation across different environments, all source code and deployment manifests reside in dedicated branches. The main branch serves strictly as a landing page and branch navigation index.
-
----
-
-## Repository Branch Mapping
-
-| Branch | Target Environment | Deployment Orchestration | Call Ingestion Type | Key Features |
-| :--- | :--- | :--- | :--- | :--- |
-| **[freeswitch](https://github.com/A5HW1NRA7AN/Telephony-Service/tree/freeswitch)** | Standalone AWS EC2 VM | Docker Compose | Missed-Call | Outbound ESL publisher routing call events directly to the Lead Service via REST API. |
-| **[freeswitch-kubernetes](https://github.com/A5HW1NRA7AN/Telephony-Service/tree/freeswitch-kubernetes)** | Kubernetes Cluster (EKS/Kubespray) | Helm Chart | Missed-Call | Clustered FreeSWITCH StatefluSet deployments utilizing hostNetwork port mapping. |
-| **[freeswitch-ivr-kubernetes](https://github.com/A5HW1NRA7AN/Telephony-Service/tree/freeswitch-ivr-kubernetes)** | Kubernetes Cluster (EKS/Kubespray) | Helm Chart | Multilingual IVR | Extends the K8s missed-call stack to support interactive voice menus and DTMF capturing. |
+This branch is a landing page. **All application code lives in the branches
+below, and all deployment lives in a separate repository.**
 
 ---
 
-## Technical Architecture
+## Repositories
 
-The following diagram illustrates the horizontal propagation of call signaling, event streams, and database transactions:
+| Repository | Contains |
+|:---|:---|
+| **Telephony-Service** (this repo) | Application source only — the Spring Boot services and the FreeSWITCH image with its call flow. |
+| **[Telephony-Infrastructure](https://github.com/A5HW1NRA7AN/Telephony-Infrastructure)** | Everything needed to deploy: Terraform, Kubespray, Helm charts, the Docker Compose topology, and the Jenkins pipelines. |
+
+Nothing in this repository knows about AWS accounts, clusters, registries or
+credentials. To change how or where the system is deployed, change the
+infrastructure repo.
+
+---
+
+## Branches
+
+| Branch | Call flow | Description |
+|:---|:---|:---|
+| [`freeswitch`](../../tree/freeswitch) | Missed-call ingest | Caller hears a greeting; the call is logged and hung up, and the missed call becomes a lead. |
+| [`freeswitch-ivr`](../../tree/freeswitch-ivr) | Multilingual IVR | Language menu (English / Amharic), then a credit-offer menu with accept / decline. The choice is carried through to the lead record. |
+
+Both branches build the same three images and run on either deployment target
+— standalone EC2 with Docker Compose, or Kubernetes with Helm. The target is
+selected in the infrastructure repo, which is why there are no longer separate
+`-kubernetes` branches.
+
+The two branches differ in exactly two places:
+
+- `freeswitch/conf/dialplan/public.xml` and the prompts in `freeswitch/audio/`
+- the `ivrSelection` / `ivrLanguage` fields threaded through the Java services
+
+```bash
+git checkout freeswitch       # missed-call ingest
+git checkout freeswitch-ivr   # multilingual IVR
+```
+
+---
+
+## Architecture
 
 ```mermaid
 flowchart LR
-    classDef comp fill:#2d2d30,stroke:#858585,stroke-width:1px,color:#ffffff;
-classDef database fill:#2d2d30,stroke:#4caf50,stroke-width:2px,color:#ffffff;
-
-    SIP[Twilio SIP Trunk] -->|Signaling & Media| FS[FreeSWITCH Engine]:::comp
-    FS -->|Outbound ESL Connection| EP[ESL Event Publisher]:::comp
-    EP -->|REST HTTP POST| LS[Lead Service]:::comp
-    LS -->|JDBC SQL Write| DB[(PostgreSQL Database)]:::database
-    LS -->|REST HTTP POST| REG[External Lead Registry]:::comp
+    T[Twilio SIP Trunk] -->|SIP / RTP| P[Proxy host<br/>iptables DNAT + Nginx]
+    P --> FS[FreeSWITCH<br/>call flow + prompts]
+    FS -->|outbound ESL :8084| EP[Event-Publisher<br/>Spring Boot]
+    EP -->|POST /api/v1/call-events| LS[Lead-Service<br/>Spring Boot]
+    LS --> DB[(PostgreSQL)]
+    LS -->|normalized lead| R[Lead Registry API]
 ```
+
+| Component | Role |
+|:---|:---|
+| **FreeSWITCH** | Terminates the Twilio trunk, runs the call flow, hands the channel to event-publisher over an outbound Event Socket. |
+| **event-publisher** | Acts as the ESL server. Emits `CALL_START` / `CALL_ANSWER` / `CALL_HANGUP` to lead-service, with retry and on-disk spooling if lead-service is unreachable. |
+| **lead-service** | Logs every event to `call_event_log`. On hangup, creates an idempotent row in `telephony_call_lead_ingest_log` and dispatches the lead to the registry with exponential backoff. |
 
 ---
 
-## Getting Started
+## Where to look next
 
-To explore, run, or deploy the telephony stacks, check out the specific branch matching your target environment:
-
-### 1. Standalone EC2 Deployment
-This setup is designed for running on a single virtual machine using Docker Compose.
-```bash
-git checkout freeswitch
-```
-Refer to the [freeswitch README](https://github.com/A5HW1NRA7AN/Telephony-Service/blob/freeswitch/README.md) for instructions on Terraform environment provisioning, dialplan configurations, and Docker Compose initialization.
-
----
-
-### 2. Kubernetes missed-call Deployment
-This setup is designed for scaling containerized deployments using Helm.
-```bash
-git checkout freeswitch-kubernetes
-```
-Refer to the [freeswitch-kubernetes README](https://github.com/A5HW1NRA7AN/Telephony-Service/blob/freeswitch-kubernetes/README.md) for EKS / Kubespray deployment guides, values.yaml configurations, and container build steps.
-
----
-
-### 3. Kubernetes Multilingual IVR Deployment
-This setup adds an interactive voice menu flow to the Kubernetes deployment.
-```bash
-git checkout freeswitch-ivr-kubernetes
-```
-Refer to the [freeswitch-ivr-kubernetes README](https://github.com/A5HW1NRA7AN/Telephony-Service/blob/freeswitch-ivr-kubernetes/README.md) for dialplan XML mapping, custom greeting wave files, and IVR menu configurations.
-
----
+- Building and running locally, and the FreeSWITCH environment contract — the README on either code branch.
+- The call-events API — `service/lead-service/README.md` on either code branch.
+- Provisioning, pipelines and deployment — the infrastructure repo's `README.md` and `docs/setup_guide.md`.
