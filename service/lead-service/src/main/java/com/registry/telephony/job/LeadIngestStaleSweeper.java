@@ -17,32 +17,31 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 @Slf4j
 @ConditionalOnProperty(
-        prefix = "telephony.dispatch",
-        name = "sweeper-enabled",
-        havingValue = "true",
-        matchIfMissing = true)
+    prefix = "telephony.dispatch",
+    name = "sweeper-enabled",
+    havingValue = "true",
+    matchIfMissing = true)
 public class LeadIngestStaleSweeper {
 
-    private final CallLeadIngestLogRepository repository;
-    private final LeadDispatchService leadDispatchService;
-    private final TelephonyProperties telephonyProperties;
+  private final CallLeadIngestLogRepository repository;
+  private final LeadDispatchService leadDispatchService;
+  private final TelephonyProperties telephonyProperties;
 
-    @Scheduled(fixedDelayString = "${telephony.dispatch.sweeper-interval-ms:60000}")
-    public void sweep() {
-        int staleSec = telephonyProperties.getDispatch().getStaleAfterSeconds();
-        Instant cutoff = Instant.now().minus(staleSec, ChronoUnit.SECONDS);
-        List<CallLeadIngestLog> stuck =
-                repository.findStale(
-                        List.of(
-                                CallLeadProcessingStatus.RECEIVED,
-                                CallLeadProcessingStatus.SENDING,
-                                CallLeadProcessingStatus.FAILED_RETRYABLE),
-                        Instant.now(),
-                        cutoff);
-        for (CallLeadIngestLog row : stuck) {
-            log.info("Retrying stale lead ingest {}", row.getId());
-            leadDispatchService.dispatchNow(row.getId());
-        }
+  @Scheduled(fixedDelayString = "${telephony.dispatch.sweeper-interval-ms:60000}")
+  public void sweep() {
+    int staleSec = telephonyProperties.getDispatch().getStaleAfterSeconds();
+    Instant cutoff = Instant.now().minus(staleSec, ChronoUnit.SECONDS);
+    List<CallLeadIngestLog> stuck =
+        repository.findStale(
+            List.of(
+                CallLeadProcessingStatus.RECEIVED,
+                CallLeadProcessingStatus.SENDING,
+                CallLeadProcessingStatus.FAILED_RETRYABLE),
+            Instant.now(),
+            cutoff);
+    for (CallLeadIngestLog row : stuck) {
+      log.info("Retrying stale lead ingest {}", row.getId());
+      leadDispatchService.dispatchNow(row.getId());
     }
+  }
 }
-

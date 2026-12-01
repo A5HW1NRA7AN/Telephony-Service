@@ -11,37 +11,43 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @Setter
 public class TelephonyProperties {
 
-    private final LeadRegistry leadRegistry = new LeadRegistry();
-    private final Dispatch dispatch = new Dispatch();
+  private final LeadRegistry leadRegistry = new LeadRegistry();
+  private final GrievanceRegistry grievanceRegistry = new GrievanceRegistry();
+  private final Dispatch dispatch = new Dispatch();
 
-    @Getter
-    @Setter
-    public static class LeadRegistry {
-        private String url = "";
-        private String apiKeyHeader = "";
-        private String apiKeyValue = "";
+  @Getter
+  @Setter
+  public static class LeadRegistry {
+    private String url = "";
+    private String apiKeyHeader = "";
+    private String apiKeyValue = "";
+  }
+
+  @Getter
+  @Setter
+  public static class GrievanceRegistry extends LeadRegistry {
+    private String defaultRegion = "ET";
+  }
+
+  @Getter
+  @Setter
+  public static class Dispatch {
+    private boolean sweeperEnabled = true;
+    private int staleAfterSeconds = 300;
+    private long sweeperIntervalMs = 60000;
+  }
+
+  private List<String> leadContextAllowlist = new ArrayList<>(List.of("from-missed-call"));
+
+  public List<String> getLeadContextAllowlist() {
+    if (leadContextAllowlist == null || leadContextAllowlist.isEmpty()) {
+      return List.of("from-missed-call");
     }
+    return leadContextAllowlist;
+  }
 
-    @Getter
-    @Setter
-    public static class Dispatch {
-        private boolean sweeperEnabled = true;
-        private int staleAfterSeconds = 300;
-        private long sweeperIntervalMs = 60000;
-    }
-
-    private List<String> leadContextAllowlist = new ArrayList<>(List.of("from-missed-call"));
-
-    public List<String> getLeadContextAllowlist() {
-        if (leadContextAllowlist == null || leadContextAllowlist.isEmpty()) {
-            return List.of("from-missed-call");
-        }
-        return leadContextAllowlist;
-    }
-
-    public void setLeadContextAllowlist(List<String> leadContextAllowlist) {
-        this.leadContextAllowlist =
-                leadContextAllowlist != null ? new ArrayList<>(leadContextAllowlist) : new ArrayList<>();
-    }
+  public void setLeadContextAllowlist(List<String> leadContextAllowlist) {
+    this.leadContextAllowlist =
+        leadContextAllowlist != null ? new ArrayList<>(leadContextAllowlist) : new ArrayList<>();
+  }
 }
-

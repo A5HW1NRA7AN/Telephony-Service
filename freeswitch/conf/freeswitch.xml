@@ -11,16 +11,14 @@
     Required environment variables:
       EXTERNAL_IP             Public address advertised in SDP (proxy Elastic IP)
       FREESWITCH_ESL_PASSWORD Event Socket password
-      EVENT_PUBLISHER_TARGET  host:port of the event-publisher ESL listener,
-                              e.g. 127.0.0.1:8084 (compose) or
-                              event-publisher-service.<ns>.svc.cluster.local:8084 (k8s)
+      ESL_LISTEN_IP           Private application interface for inbound ESL
 
-    The call flow itself lives in dialplan/ and is what distinguishes this
-    branch (freeswitch) from `freeswitch-ivr`.
+    The dialplan dispatches into shared Lua IVR routing. Service modules and
+    localized prompts live under /opt/telephony/ivr in the application image.
   -->
   <X-PRE-PROCESS cmd="env-set" data="EXTERNAL_IP=$EXTERNAL_IP"/>
   <X-PRE-PROCESS cmd="env-set" data="FREESWITCH_ESL_PASSWORD=$FREESWITCH_ESL_PASSWORD"/>
-  <X-PRE-PROCESS cmd="env-set" data="EVENT_PUBLISHER_TARGET=$EVENT_PUBLISHER_TARGET"/>
+  <X-PRE-PROCESS cmd="env-set" data="ESL_LISTEN_IP=$ESL_LISTEN_IP"/>
   <X-PRE-PROCESS cmd="set" data="domain=localhost"/>
   <X-PRE-PROCESS cmd="set" data="console_loglevel=info"/>
 
@@ -34,12 +32,24 @@
       </mappings>
     </configuration>
 
-    <!-- Event Socket Library (ESL) Configuration -->
+    <configuration name="acl.conf" description="Private event-socket clients">
+      <network-lists>
+        <list name="esl_clients" default="deny">
+          <node type="allow" cidr="127.0.0.0/8"/>
+          <node type="allow" cidr="10.0.0.0/8"/>
+          <node type="allow" cidr="172.16.0.0/12"/>
+          <node type="allow" cidr="192.168.0.0/16"/>
+        </list>
+      </network-lists>
+    </configuration>
+
+    <!-- Inbound observation only; never forward 8021 from a public proxy. -->
     <configuration name="event_socket.conf" description="Event Socket Client">
       <settings>
-        <param name="listen-ip" value="127.0.0.1"/>
+        <param name="listen-ip" value="$${ESL_LISTEN_IP}"/>
         <param name="listen-port" value="8021"/>
         <param name="password" value="$${FREESWITCH_ESL_PASSWORD}"/>
+        <param name="apply-inbound-acl" value="esl_clients"/>
       </settings>
     </configuration>
 
@@ -56,6 +66,7 @@
         <load module="mod_shout"/>
         <load module="mod_loopback"/>
         <load module="mod_event_socket"/>
+        <load module="mod_lua"/>
       </modules>
     </configuration>
 
@@ -84,7 +95,7 @@
         <param name="tracelevel" value="0"/>
       </global_settings>
       <profiles>
-        <!-- External Profile for Twilio Trunk Ingress -->
+        <!-- External profile for provider SIP trunk ingress. -->
         <profile name="external">
           <settings>
             <param name="NDLB-force-rport" value="true"/>
