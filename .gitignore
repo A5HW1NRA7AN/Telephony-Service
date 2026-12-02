@@ -25,6 +25,7 @@ buildNumber.properties
 *.key
 .env
 !.env.example
+.state_backups/
 
 # --- OS ---
 .DS_Store
@@ -40,3 +41,10 @@ hs_err_pid*
 
 # --- Docker image exports ---
 *.tar
+
+# --- Generated environment files ---
+test/integration/env.sh
+test/integration/hosts_k8s.yaml
+test/integration/*.pem
+test/integration/*.key
+
