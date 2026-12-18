@@ -8,6 +8,7 @@ import com.google.i18n.phonenumbers.PhoneNumberUtil;
 import com.registry.telephony.config.TelephonyProperties;
 import java.io.IOException;
 import java.io.InputStream;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.io.AbstractResource;
 import org.springframework.http.HttpEntity;
@@ -22,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** Sends audio to the grievance creation endpoint using its documented form fields. */
 @Component
+@Slf4j
 public class GrievanceRegistryClient {
   private static final long MAX_AUDIO_BYTES = 10_000_000L;
   private static final PhoneNumberUtil PHONES = PhoneNumberUtil.getInstance();
@@ -110,23 +112,28 @@ public class GrievanceRegistryClient {
 
     var reply = rest.postForEntity(settings.getUrl(), new HttpEntity<>(parts, headers), String.class);
     String body = reply.getBody();
-    if (!reply.getStatusCode().is2xxSuccessful() || body == null || !storedAudio(body)) {
+    JsonNode receipt = body == null ? null : storedAudioReceipt(body);
+    if (!reply.getStatusCode().is2xxSuccessful() || receipt == null) {
       throw new IllegalStateException("Grievance API did not return a stored-audio receipt");
     }
+    log.info("Grievance API acknowledged callId={} httpStatus={} grievanceId={} audioBytes={}",
+        leadId, reply.getStatusCode().value(), receipt.path("grievanceId").asText(),
+        receipt.path("audio_size").asLong());
     return body;
   }
 
-  private boolean storedAudio(String body) {
+  private JsonNode storedAudioReceipt(String body) {
     try {
       JsonNode document = json.readTree(body);
-      if (document == null) return false;
+      if (document == null) return null;
       JsonNode result = document.path("result");
-      return nonblankText(result, "grievanceId")
+      boolean valid = nonblankText(result, "grievanceId")
           && nonblankText(result, "audio_object_key")
           && nonblankText(result, "audio_url")
           && result.path("audio_size").asLong(0) > 0;
+      return valid ? result : null;
     } catch (JsonProcessingException e) {
-      return false;
+      return null;
     }
   }
 
