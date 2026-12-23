@@ -1,12 +1,12 @@
 package com.registry.telephony.features.grievance;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.i18n.phonenumbers.NumberParseException;
 import com.google.i18n.phonenumbers.PhoneNumberUtil;
 import com.registry.telephony.config.TelephonyProperties;
 import com.registry.telephony.features.RecordingDelivery;
+import com.registry.telephony.features.StoredAudioReceipt;
 import com.registry.telephony.job.RecordingMultipartClient;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -85,7 +85,7 @@ public class GrievanceRegistryClient implements RecordingDelivery {
 
     var reply = multipart.post(settings, parts, recording, leadId);
     String body = reply.getBody();
-    JsonNode receipt = body == null ? null : storedAudioReceipt(body);
+    JsonNode receipt = StoredAudioReceipt.parse(json, body, "grievanceId");
     if (!reply.getStatusCode().is2xxSuccessful() || receipt == null) {
       throw new IllegalStateException("Grievance API did not return a stored-audio receipt");
     }
@@ -93,26 +93,6 @@ public class GrievanceRegistryClient implements RecordingDelivery {
         leadId, reply.getStatusCode().value(), receipt.path("grievanceId").asText(),
         receipt.path("audio_size").asLong());
     return body;
-  }
-
-  private JsonNode storedAudioReceipt(String body) {
-    try {
-      JsonNode document = json.readTree(body);
-      if (document == null) return null;
-      JsonNode result = document.path("result");
-      boolean valid = nonblankText(result, "grievanceId")
-          && nonblankText(result, "audio_object_key")
-          && nonblankText(result, "audio_url")
-          && result.path("audio_size").asLong(0) > 0;
-      return valid ? result : null;
-    } catch (JsonProcessingException e) {
-      return null;
-    }
-  }
-
-  private static boolean nonblankText(JsonNode node, String key) {
-    JsonNode value = node.path(key);
-    return value.isTextual() && !value.textValue().isBlank();
   }
 
   private record Form(String phoneNumber, String countryCode, String description, String timestamp) {}

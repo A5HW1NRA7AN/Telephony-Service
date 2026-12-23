@@ -2,6 +2,7 @@ package com.registry.telephony.handlers;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.registry.telephony.api.CallEventRequest;
+import com.registry.telephony.features.ServicePayloadMapper.RecordingPolicy;
 import com.registry.telephony.persistence.CallEventLog;
 import com.registry.telephony.persistence.CallEventLogRepository;
 import lombok.RequiredArgsConstructor;
@@ -28,8 +29,11 @@ public class CallAuditService {
     row.setSubmissionType(event.getSubmissionType());
     row.setIvrLanguage(event.getIvrLanguage());
     boolean validCaller = classifier.validCaller(event.getCallerNumber());
-    boolean captureFailed = classifier.unavailableCapture(event);
-    row.setActionable(validCaller && !captureFailed);
+    boolean unavailable = classifier.unavailableCapture(event);
+    boolean captureFailed = unavailable
+        || (classifier.recordingPolicy(event) == RecordingPolicy.OPTIONAL
+            && "FAILED".equals(event.getCaptureStatus()));
+    row.setActionable(validCaller && !unavailable);
     row.setAuditFlag(
         !validCaller
             ? "INVALID_CALLER"

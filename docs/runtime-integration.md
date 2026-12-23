@@ -58,8 +58,10 @@ Configure on FreeSWITCH:
 
 The upload helper sends multipart `metadata` and `recording` parts to
 `PUT /api/v1/recordings/{recordingId}`, using `Authorization: Bearer <token>`.
-The internal service converts the upload to the Grievance API form and sends
-the WAV as `file` to `GRIEVANCE_REGISTRY_URL`. The central API owns audio storage.
+The internal service selects delivery by service ID. It sends grievances to
+`GRIEVANCE_REGISTRY_URL` and completed credit recordings to `LEAD_REGISTRY_URL`
+under the proposed credit contract in [central-lead-api.md](central-lead-api.md).
+Both routes send the WAV as `file`. The central API owns audio storage.
 
 Recordings become eligible for transfer only after their WAV has closed and a
 ready manifest has been written. Failed uploads remain in the source spool.
@@ -95,9 +97,10 @@ disk and matching request/time limits in any reverse proxy; do not allow an
 unnoticed proxy default to reject every long upload. Restrict the endpoint to the
 application network in addition to bearer authentication.
 
-The outbound Grievance API caps audio at 10 MB. Telephony retains larger files
-and returns `413` to the uploader. The relay acknowledges a grievance after the
-central API returns a stored-audio receipt and Telephony commits that receipt.
+The outbound grievance intake caps audio at 10 MB, with the same proposed limit
+for credit. Telephony retains larger files and returns `413` to the uploader.
+The relay acknowledges a recording after the central API returns a
+service-specific stored-audio receipt and Telephony commits that receipt.
 Confirm the central API deduplicates retries by `Idempotency-Key`.
 
 ## Database migration
