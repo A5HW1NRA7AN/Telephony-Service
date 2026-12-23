@@ -52,7 +52,8 @@ Configure on FreeSWITCH:
 - `RECORDING_SPOOL_RETRY_SECONDS`: retry scan interval, default 30 seconds.
 - `RECORDING_UPLOAD_TIMEOUT_SECONDS`: total time allowed for one relay attempt, default 360 seconds.
   coordinate it with the central request timeout and the expected recording size.
-- `GRIEVANCE_AUDIO_THRESHOLD`: adjustable input-energy threshold, default 200.
+- `RECORDING_AUDIO_THRESHOLD`: adjustable input-energy threshold, default 200.
+  The existing `GRIEVANCE_AUDIO_THRESHOLD` setting remains the fallback.
 - `TELEPHONY_IVR_ROOT`: packaged IVR root, default `/opt/telephony/ivr`.
 
 The upload helper sends multipart `metadata` and `recording` parts to

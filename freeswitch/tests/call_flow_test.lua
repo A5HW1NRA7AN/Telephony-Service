@@ -24,16 +24,18 @@ end
 function prompts.play(call, path)
     if not call:ready() then return false end
     call.played[#call.played + 1] = path
+    if call.hangup_on_prompt == path then call:hangup() end
     return call:ready()
 end
 
 freeswitch = { consoleLog = function(_, message) error(message) end }
-local function simulate(keys, detections)
+local function simulate(keys, detections, hangup_on_prompt)
     cleanup()
     local call = {
         vars = { uuid = uuid, destination_number = "+251711111111", caller_id_number = "+251911111111",
                  origination_caller_id_number = "public", record_samples = "16000" },
-        active = true, played = {}, menus = {}, played_detectors = {}
+        active = true, played = {}, menus = {}, played_detectors = {},
+        hangup_on_prompt = hangup_on_prompt
     }
 
     function call:getVariable(name) return self.vars[name] end
@@ -50,7 +52,10 @@ local function simulate(keys, detections)
         return digit or ""
     end
     function call:execute(app, args)
-        if app == "record_session" then
+        if app == "gentones" then
+            self.beeped = args
+        elseif app == "record_session" then
+            assert(self.beeped == "%(500,0,1000)")
             assert(self.vars.RECORD_READ_ONLY == "true")
             assert(args == scratch_path(".wav"))
             local file = assert(io.open(args, "wb"))
@@ -71,7 +76,9 @@ local function simulate(keys, detections)
             assert(self.vars.record_post_process_exec_app:match("^lua "))
             dofile(root .. "/recording_closed.lua")
         elseif app == "bind_digit_action" then
-            assert(args:find("=#,api:uuid_transfer,", 1, true))
+            assert(args == "recording,=#,api:uuid_transfer," .. uuid .. " ivr_recording_finish XML public")
+        elseif app == "digit_action_set_realm" or app == "clear_digit_action" then
+            assert(args == "recording")
         end
     end
 
@@ -105,10 +112,16 @@ local function test()
     assert(early.vars.callback_reason == "EARLY_HANGUP" and #early.played == 0)
 
     local warning_barge = simulate({"2", "2"}, {"true", "false", "#"})
+    assert(warning_barge.played[1] == "services/access-to-grievance/audio/am/introduction.wav")
     assert(warning_barge.vars.voice_status == "SPEECH_DETECTED")
     assert(warning_barge.vars.finish_reason == "DTMF")
     assert(warning_barge.played_detectors[2]:find("audio/am/no-speech-warning.wav", 1, true))
     assert(warning_barge.vars.capture_status == "COMPLETE")
+
+    local abandoned_recording = simulate({"1", "2"}, {}, "services/access-to-grievance/audio/en/introduction.wav")
+    assert(abandoned_recording.vars.submission_type == "RECORDED_GRIEVANCE")
+    assert(abandoned_recording.vars.capture_status == "NOT_STARTED")
+    assert(abandoned_recording.vars.recording_id == nil and abandoned_recording.beeped == nil)
 
     local silent = simulate({"1", "2"}, {"true", "PROMPT_DONE", "true"})
     assert(silent.vars.submission_type == "RECORDED_GRIEVANCE")
@@ -140,4 +153,4 @@ end
 local success, error_message = xpcall(test, debug.traceback)
 cleanup()
 assert(success, error_message)
-print("9 Lua call-flow scenarios passed")
+print("10 Lua call-flow scenarios passed")
