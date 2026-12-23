@@ -2,6 +2,7 @@ package com.registry.telephony.handlers;
 
 import com.registry.telephony.api.CallEventRequest;
 import com.registry.telephony.features.RecordingDelivery;
+import com.registry.telephony.features.ServicePayloadMapper.RecordingPolicy;
 import com.registry.telephony.job.DispatchLeaseService;
 import java.io.IOException;
 import java.util.List;
@@ -60,6 +61,9 @@ public class RecordingSubmissionService {
     RecordingDelivery delivery = serviceId == null ? null : deliveries.get(serviceId);
     if (delivery == null)
       throw new IllegalArgumentException("Service does not support recording delivery");
+    if (classifier.recordingPolicy(metadata) == RecordingPolicy.OPTIONAL
+        && !"COMPLETE".equals(metadata.getCaptureStatus()))
+      throw new IllegalArgumentException("Optional recording must be finalized before delivery");
     if (metadata.getVoiceStatus() == null || metadata.getFinishReason() == null)
       throw new IllegalArgumentException("Recording voiceStatus and finishReason are required");
     delivery.validateSize(audio.getSize());
