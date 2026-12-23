@@ -98,7 +98,7 @@ JSON deliveries use the existing bounded retry policy: five failed attempts, exp
 
 Implement a Spring component under `features/<feature>/` implementing `ServicePayloadMapper`: declare `serviceId()`, `submissionType()`, optional `normalize()` rules, and `contribute()` payload fields. Set `requiresRecording()` for a recording feature and normalize its recording identity. `serviceData` holds custom fields without overriding the shared caller/service envelope.
 
-New mapper beans are discovered automatically. Add the corresponding FreeSWITCH module/menu registration and ensure the receiving endpoint supports the feature's payload. A new recording service needs its own outbound contract. The callback mapper owns the null-service route.
+New mapper beans are discovered automatically. Add the corresponding FreeSWITCH module/menu registration and ensure the receiving endpoint supports the feature's payload. A recording feature also registers a `RecordingDelivery` component for its service ID. It validates the service's upload limit and business metadata, prepares the outbound request, and verifies the central audio receipt. The shared recording intake handles WAV validation, submission claims, and acknowledgement. Use `RecordingMultipartClient` for streaming the WAV with service-specific multipart fields. The callback mapper owns the null-service route.
 
 ## Configuration and database
 

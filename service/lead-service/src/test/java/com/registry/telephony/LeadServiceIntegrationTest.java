@@ -47,6 +47,7 @@ class LeadServiceIntegrationTest {
   private static final AtomicReference<String> path = new AtomicReference<>();
   private static final AtomicReference<String> contentType = new AtomicReference<>();
   private static final AtomicReference<String> idempotency = new AtomicReference<>();
+  private static final AtomicReference<String> apiKey = new AtomicReference<>();
   private static final Set<String> accepted = ConcurrentHashMap.newKeySet();
   private static volatile CountDownLatch entered, release;
   private static String centralUrl;
@@ -69,6 +70,7 @@ class LeadServiceIntegrationTest {
           contentType.set(exchange.getRequestHeaders().getFirst("Content-Type"));
           String key = exchange.getRequestHeaders().getFirst("Idempotency-Key");
           idempotency.set(key);
+          apiKey.set(exchange.getRequestHeaders().getFirst("X-Test-Api-Key"));
           CountDownLatch waiting = entered, gate = release;
           if (waiting != null) waiting.countDown();
           if (gate != null)
@@ -131,11 +133,14 @@ class LeadServiceIntegrationTest {
     path.set(null);
     contentType.set(null);
     idempotency.set(null);
+    apiKey.set(null);
     accepted.clear();
     entered = null;
     release = null;
     properties.getLeadRegistry().setUrl(centralUrl);
     properties.getGrievanceRegistry().setUrl(grievanceUrl);
+    properties.getGrievanceRegistry().setApiKeyHeader("");
+    properties.getGrievanceRegistry().setApiKeyValue("");
   }
 
   @AfterAll
@@ -170,6 +175,8 @@ class LeadServiceIntegrationTest {
 
   @Test
   void hangupThenUploadAndDuplicateProduceOneGrievance() throws Exception {
+    properties.getGrievanceRegistry().setApiKeyHeader("X-Test-Api-Key");
+    properties.getGrievanceRegistry().setApiKeyValue("test-api-key");
     var event = event("access-to-grievance");
     assertEquals(200, postEvent(event).getStatusCode().value());
     assertEquals(CallLeadProcessingStatus.WAITING_FOR_RECORDING, row(event).getProcessingStatus());
@@ -186,10 +193,33 @@ class LeadServiceIntegrationTest {
     assertEquals("+251", formValue("country_code"));
     assertEquals(event.getTimestamp(), formValue("timestamp"));
     assertEquals(event.getUniqueId(), idempotency.get());
+    assertEquals("test-api-key", apiKey.get());
+    assertTrue(body.get().contains("filename=\"" + event.getUniqueId() + ".wav\""));
+    assertTrue(body.get().contains("Content-Type: audio/wav"));
     assertTrue(body.get().contains("RIFF"));
     assertTrue(formValue("description").contains("NO_SPEECH"));
     assertEquals(200, upload(event, "test-secret").getStatusCode().value());
     assertEquals(1, requests.get());
+  }
+
+  @Test
+  void recordingUploadCannotCreateCreditBeforeItsRecordingContractIsRegistered() throws Exception {
+    var event = event("access-to-grievance");
+    event.setServiceId("access-to-credit");
+    assertEquals(400, upload(event, "test-secret").getStatusCode().value());
+    assertEquals(0, requests.get());
+    assertEquals(0, leads.count());
+  }
+
+  @Test
+  void invalidGrievancePhoneIsRejectedBeforeClaimingDelivery() throws Exception {
+    var event = event("access-to-grievance");
+    event.setCallerNumber("+123456");
+    assertEquals(422, upload(event, "test-secret").getStatusCode().value());
+    assertEquals(0, requests.get());
+    var row = row(event);
+    assertEquals(CallLeadProcessingStatus.WAITING_FOR_RECORDING, row.getProcessingStatus());
+    assertNull(row.getClaimToken());
   }
 
   @Test
