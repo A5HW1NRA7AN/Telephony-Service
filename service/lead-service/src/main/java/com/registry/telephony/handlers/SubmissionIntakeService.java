@@ -34,12 +34,12 @@ public class SubmissionIntakeService {
       log.info("Submission skipped callId={} reason=CONTEXT_NOT_ALLOWED", event.getUniqueId());
       return null;
     }
-    CallLeadIngestLog row = store.register(event);
+    CallLeadIngestLog row = store.register(event, classifier.recordingPolicy(event));
     log.info(
         "Submission registered callId={} submissionId={} serviceId={} submissionType={} status={} recordingUpload={}",
         event.getUniqueId(), row.getId(), row.getServiceId(), row.getSubmissionType(),
         row.getProcessingStatus(), recordingUpload);
-    if (!recordingUpload && !classifier.requiresRecording(event)) {
+    if (!recordingUpload && row.getRecordingId() == null) {
       log.info("Lead dispatch queued callId={} submissionId={}", event.getUniqueId(), row.getId());
       dispatcher.dispatchAsync(row.getId());
     }
